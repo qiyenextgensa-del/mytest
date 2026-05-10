@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>贪吃蛇</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #1a1a2e;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  font-family: 'Segoe UI', sans-serif;
+  color: #eee;
+  user-select: none;
+}
+h1 { margin-bottom: 10px; font-size: 28px; letter-spacing: 2px; }
+#info {
+  display: flex;
+  gap: 40px;
+  margin-bottom: 10px;
+  font-size: 18px;
+}
+#info span { color: #e94560; font-weight: bold; }
+#board {
+  border: 2px solid #e94560;
+  border-radius: 4px;
+}
+#msg {
+  margin-top: 10px;
+  font-size: 20px;
+  height: 28px;
+  color: #e94560;
+}
+#hint {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #888;
+}
+</style>
+</head>
+<body>
+<h1>贪吃蛇</h1>
+<div id="info">分数: <span id="score">0</span> | 最高分: <span id="best">0</span></div>
+<canvas id="board"></canvas>
+<div id="msg"></div>
+<div id="hint">方向键 / WASD 控制方向，空格键暂停</div>
+
+<script>
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const msgEl = document.getElementById('msg');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+
+const COLS = 20, ROWS = 20, CELL = 24;
+canvas.width = COLS * CELL;
+canvas.height = ROWS * CELL;
+
+let snake, dir, nextDir, food, score, best, paused, running, speed, timer;
+
+function init() {
+  snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+  dir = { x: 1, y: 0 };
+  nextDir = { x: 1, y: 0 };
+  score = 0;
+  speed = 130;
+  paused = false;
+  running = true;
+  scoreEl.textContent = score;
+  msgEl.textContent = '';
+  placeFood();
+  clearTimeout(timer);
+  loop();
+}
+
+function placeFood() {
+  let positions = [];
+  for (let x = 0; x < COLS; x++)
+    for (let y = 0; y < ROWS; y++)
+      if (!snake.some(s => s.x === x && s.y === y))
+        positions.push({ x, y });
+  food = positions[Math.floor(Math.random() * positions.length)];
+}
+
+function loop() {
+  if (!running) return;
+  if (paused) { timer = setTimeout(loop, 100); return; }
+  update();
+  draw();
+  timer = setTimeout(loop, speed);
+}
+
+function update() {
+  dir = nextDir;
+  const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS ||
+      snake.some(s => s.x === head.x && s.y === head.y)) {
+    running = false;
+    best = Math.max(best || 0, score);
+    bestEl.textContent = best;
+    msgEl.textContent = '游戏结束！按 Enter 重新开始';
+    draw();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score++;
+    scoreEl.textContent = score;
+    speed = Math.max(60, 130 - score * 3);
+    placeFood();
+  } else {
+    snake.pop();
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#16213e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // grid
+  ctx.strokeStyle = '#0f3460';
+  for (let i = 0; i < COLS; i++) {
+    ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, canvas.height); ctx.stroke();
+  }
+  for (let j = 0; j < ROWS; j++) {
+    ctx.beginPath(); ctx.moveTo(0, j * CELL); ctx.lineTo(canvas.width, j * CELL); ctx.stroke();
+  }
+
+  // snake
+  snake.forEach((s, i) => {
+    const r = 4;
+    ctx.fillStyle = i === 0 ? '#e94560' : '#533483';
+    ctx.fillRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2);
+    ctx.fillStyle = i === 0 ? '#fff' : '#7b2d8e';
+    ctx.fillRect(s.x * CELL + r, s.y * CELL + r, CELL - 2 * r, CELL - 2 * r);
+  });
+
+  // food
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath();
+  ctx.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, CELL / 2 - 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+document.addEventListener('keydown', e => {
+  if (!running && e.key === 'Enter') { init(); return; }
+  if (e.key === ' ') { paused = !paused; msgEl.textContent = paused ? '已暂停' : ''; return; }
+
+  const map = {
+    ArrowUp:    { x: 0, y: -1 }, ArrowDown:  { x: 0, y: 1 },
+    ArrowLeft:  { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+    w: { x: 0, y: -1 }, s: { x: 0, y: 1 },
+    a: { x: -1, y: 0 }, d: { x: 1, y: 0 },
+    W: { x: 0, y: -1 }, S: { x: 0, y: 1 },
+    A: { x: -1, y: 0 }, D: { x: 1, y: 0 },
+  };
+
+  const nd = map[e.key];
+  if (nd && (nd.x + dir.x !== 0 || nd.y + dir.y !== 0)) {
+    nextDir = nd;
+    e.preventDefault();
+  }
+});
+
+best = 0;
+init();
+</script>
+</body>
+</html>
